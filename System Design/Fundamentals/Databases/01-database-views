@@ -1,0 +1,139 @@
+
+# Database Views and Materialized Views
+
+## 1. Database Views
+
+A **view** is a named SQL query that behaves like a virtual table.
+
+- Stores the query definition, not the query results.
+- Executes the underlying query when accessed.
+- Usually has similar performance to running the original query.
+- The database query planner can often optimize the underlying query, including pushing filters into indexed tables.
+
+### Example
+
+```sql
+CREATE VIEW active_users AS
+SELECT id, name, email
+FROM users
+WHERE active = true;
+
+SELECT * FROM active_users;
+```
+
+**When to use views:**
+- Simplify complex or frequently reused queries.
+- Hide unnecessary columns or implementation details.
+- Provide a consistent interface to underlying data.
+- Centralize business logic expressed in SQL.
+
+**Important:** A regular view does not automatically improve query performance.
+
+## 2. Materialized Views
+
+A **materialized view** stores the results of a query physically, acting like a database cache.
+
+Instead of recalculating the query every time, the database reads previously computed results.
+
+### Example (PostgreSQL)
+
+```sql
+CREATE MATERIALIZED VIEW sales_summary AS
+SELECT customer_id, SUM(amount) AS total
+FROM orders
+GROUP BY customer_id;
+```
+
+Query the cached results:
+
+```sql
+SELECT * FROM sales_summary;
+```
+
+Refresh the materialized view:
+
+```sql
+REFRESH MATERIALIZED VIEW sales_summary;
+```
+
+### Refreshing Materialized Views
+
+Materialized views need to be refreshed to reflect changes in the underlying tables.
+
+- **Scheduled refresh:** Refresh every few minutes or hours using a scheduler.
+- **Manual refresh:** Update when necessary.
+- **Staleness window:** The maximum age of data allowed by the refresh schedule, assuming refreshes succeed.
+
+For example, refreshing every 5 minutes means results may be approximately 5 minutes behind, plus refresh duration.
+
+**When to use materialized views:**
+- Expensive queries involving joins or aggregations.
+- Analytics and reporting dashboards.
+- Frequently executed queries with relatively infrequent data changes.
+- Applications that tolerate slightly outdated results.
+
+## 3. Views vs. Materialized Views
+
+| Feature | View | Materialized View |
+|---|---|---|
+| Stores query results | No | Yes |
+| Storage overhead | Minimal | Additional storage |
+| Query execution | Runs underlying query | Reads stored results |
+| Performance | Depends on original query | Often faster for expensive queries |
+| Data freshness | Reflects current committed data | Depends on refresh |
+| Refresh required | No | Yes |
+
+## 4. Query Optimization and Predicate Pushdown
+
+**Predicate pushdown** means the database optimizer moves filtering conditions closer to the underlying data source.
+
+Example:
+
+```sql
+SELECT *
+FROM active_users
+WHERE id = 100;
+```
+
+The database may optimize this similarly to:
+
+```sql
+SELECT id, name, email
+FROM users
+WHERE active = true
+AND id = 100;
+```
+
+This allows the database to use an appropriate index and avoid scanning unnecessary rows.
+
+### Important Considerations
+
+- Regular views are often expanded into their underlying queries by the optimizer.
+- Some operations, such as aggregations, window functions, or optimization barriers, can prevent predicate pushdown.
+- Materialized views can have their own indexes to accelerate queries.
+
+## 5. Performance Example from the Lesson
+
+| Optimization | Execution time |
+|---|---:|
+| Original query | 94.929 ms |
+| Materialized view | 0.017 ms |
+| Query with fenced predicate | 0.116 ms |
+
+- **Materialized view:** Approximately 5,584× faster than the original query.
+- **Fenced predicate:** Approximately 340× faster than the original query.
+
+These results are specific to the lesson's query and database environment, not guaranteed improvements.
+
+## Key Takeaways
+
+1. **View = Saved SQL query definition.**
+2. **Materialized view = Stored query results (cache).**
+3. Views simplify SQL but do not inherently speed up queries.
+4. Materialized views can dramatically improve read performance at the cost of storage, refresh work, and potentially stale data.
+5. **EXPLAIN** helps inspect execution plans and understand whether the database is using indexes and optimizing queries.
+6. Choose the materialized view refresh interval based on how outdated your application can tolerate the data being.
+
+
+
+The query planner is the database component responsible for determining the most efficient way to execute a SQL query.
